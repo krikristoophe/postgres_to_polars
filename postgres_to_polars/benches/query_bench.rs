@@ -1,6 +1,6 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use postgres_to_polars::{IntoDataFrame, StreamToDataFrame};
-use sqlx::{Executor, PgPool};
+use sqlx::{AssertSqlSafe, Executor, PgPool};
 use tokio::runtime::Runtime;
 
 const BENCH_DB: &str = "_bench_postgres_to_polars";
@@ -24,10 +24,12 @@ async fn setup() -> PgPool {
     let base_pool = PgPool::connect(&base_url).await.unwrap();
 
     let _ = base_pool
-        .execute(format!("DROP DATABASE IF EXISTS \"{BENCH_DB}\"").as_str())
+        .execute(AssertSqlSafe(format!(
+            "DROP DATABASE IF EXISTS \"{BENCH_DB}\""
+        )))
         .await;
     base_pool
-        .execute(format!("CREATE DATABASE \"{BENCH_DB}\"").as_str())
+        .execute(AssertSqlSafe(format!("CREATE DATABASE \"{BENCH_DB}\"")))
         .await
         .unwrap();
     base_pool.close().await;
@@ -43,7 +45,9 @@ async fn teardown() {
     let base_url = std::env::var("DATABASE_URL").unwrap();
     let base_pool = PgPool::connect(&base_url).await.unwrap();
     let _ = base_pool
-        .execute(format!("DROP DATABASE IF EXISTS \"{BENCH_DB}\"").as_str())
+        .execute(AssertSqlSafe(format!(
+            "DROP DATABASE IF EXISTS \"{BENCH_DB}\""
+        )))
         .await;
     base_pool.close().await;
 }
