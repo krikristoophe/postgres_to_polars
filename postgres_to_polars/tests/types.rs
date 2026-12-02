@@ -198,3 +198,75 @@ async fn test_sqlx_rename_as_column_name(pool: PgPool) {
         "Original field name 'email' should not appear"
     );
 }
+
+#[derive(sqlx::FromRow, IntoDataFrame)]
+struct ScalarsRow {
+    small: i32,
+    big: i64,
+    real: f32,
+    double: f64,
+    flag: bool,
+    label: Option<String>,
+    maybe_big: Option<i64>,
+    created_utc: chrono::DateTime<chrono::Utc>,
+    maybe_utc: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+#[sqlx::test]
+async fn test_scalars_and_timestamptz(pool: PgPool) {
+    let df = sqlx::query_as!(
+        ScalarsRow,
+        r#"SELECT
+            value::int4 as "small!",
+            (value * 10000000000)::int8 as "big!",
+            (value + 0.5)::float4 as "real!",
+            (value + 0.25)::float8 as "double!",
+            (value % 2 = 0) as "flag!",
+            CASE WHEN value = 1 THEN 'one' END as label,
+            CASE WHEN value = 2 THEN 7::int8 END as maybe_big,
+            TIMESTAMPTZ '2024-06-15 09:30:00+00' as "created_utc!",
+            CASE WHEN value = 1 THEN TIMESTAMPTZ '2024-06-15 11:30:00+02' END as maybe_utc
+        FROM generate_series(1, 2) AS value"#
+    )
+    .fetch(&pool)
+    .to_dataframe_default()
+    .await
+    .expect("Query failed");
+
+    assert_eq!(df.height(), 2);
+    assert_eq!(df.width(), 9);
+    assert_eq!(df.column("small").unwrap().dtype(), &DataType::Int32);
+    assert_eq!(
+        df.column("big").unwrap().get(1).unwrap().to_string(),
+        "20000000000"
+    );
+    assert_eq!(df.column("real").unwrap().dtype(), &DataType::Float32);
+    assert_eq!(
+        df.column("double").unwrap().get(0).unwrap().to_string(),
+        "1.25"
+    );
+    assert_eq!(
+        df.column("flag").unwrap().get(0).unwrap().to_string(),
+        "false"
+    );
+    assert_eq!(
+        df.column("flag").unwrap().get(1).unwrap().to_string(),
+        "true"
+    );
+    assert_eq!(
+        df.column("label").unwrap().get(0).unwrap().to_string(),
+        "\"one\""
+    );
+    assert!(df.column("label").unwrap().get(1).unwrap().is_null());
+    assert!(df.column("maybe_big").unwrap().get(0).unwrap().is_null());
+    assert_eq!(
+        df.column("maybe_big").unwrap().get(1).unwrap().to_string(),
+        "7"
+    );
+    let created = df.column("created_utc").unwrap();
+    assert!(matches!(created.dtype(), DataType::Datetime(_, _)));
+    assert_eq!(created.get(0).unwrap().to_string(), "2024-06-15 09:30:00");
+    let maybe = df.column("maybe_utc").unwrap();
+    assert_eq!(maybe.get(0).unwrap().to_string(), "2024-06-15 09:30:00");
+    assert!(maybe.get(1).unwrap().is_null());
+}

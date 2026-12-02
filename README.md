@@ -10,8 +10,8 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-postgres_to_polars = "1.0"
-sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "chrono"] }
+postgres_to_polars = "2.0"
+sqlx = { version = "0.9", features = ["runtime-tokio", "postgres", "chrono"] }
 tokio = { version = "1", features = ["full"] }
 polars = "0.55.2"
 ```
